@@ -1,43 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
-import { getFirestore, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { report } from './charm.js';
 
 const colors = {
   bg: '#F3EFE9',          
   textMain: '#333333',    
-  textMuted: '#8B8276',   
+  textMuted: '#665D54',   
   accent: '#5C544D',      
   border: '#E8E4DD'       
 };
-
-// ===== GitHub Pages / Vite 公開部署設定 =====
-// Firebase 的前端設定本身不是密碼；真正的資料安全請以 Firestore Rules 控制。
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || ''
-};
-
-const firebaseEnabled = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
-let auth = null;
-let db = null;
-
-if (firebaseEnabled) {
-  const firebaseApp = initializeApp(firebaseConfig);
-  auth = getAuth(firebaseApp);
-  db = getFirestore(firebaseApp);
-}
-
-const appId = import.meta.env.VITE_FIREBASE_COLLECTION_ID || 'rines-charm-app';
-
-// Google Apps Script Web App：同時負責 Gemini AI 與 Google Sheet 儲存。
-// 這個網址可以公開；Gemini API Key 必須只存放在 Apps Script 的 Script Properties。
-const BACKEND_WEBAPP_URL = import.meta.env.VITE_GOOGLE_SHEET_WEBHOOK_URL || 'https://script.google.com/macros/s/AKfycbyjrlbdjrjGxzA-kAUNEsWBDBiQIhVCDAI0rJ4PPcjoXJG4qhvkmDb5v4HmDz3J-iRP7Q/exec';
 
 const scoringMap = {
   3:  { A: 'Warmth', B: 'Freedom', C: 'Power' },
@@ -60,9 +31,8 @@ const scoringMap = {
 };
 
 const IMAGE_BASE = `${import.meta.env.BASE_URL}images/`;
+const asset = path => globalThis.__WRINES_OFFLINE_ASSETS__?.[path] ?? path;
 const questions = [
-  { id: 1, type: 'multiple', text: "你今天來做這份測驗，最希望得到什麼？ [多選題] *", options: { A: "更了解自己的個人魅力", B: "找到適合自己的風格", C: "提升自己的自信", D: "單純好奇" } },
-  { id: 2, type: 'ranking', text: "如果這份測驗結果讓你很有共鳴，你會最想進一步獲得什麼？ [排序題] *", options: { A: "查看完整魅力報告", B: "查看適合自己的飾品推薦", C: "查看穿搭風格建議", D: "還好，沒有特別想看" } },
   { id: 3, type: 'single', text: "當一件事有很多方案，但大家遲遲無法決定時，你最自然會：", options: { A: "先確認每個人最在意什麼，避免有人被忽略", B: "先思考是否還有其他沒被提出的選項", C: "先判斷哪個方案最可行，推動大家做出選擇" } },
   { id: 4, type: 'single', text: "當時間、預算或資源有限，不可能全部兼顧時，你會：", options: { A: "選擇最有彈性、未來還能調整的部分", B: "選擇最能達成目標的部分", C: "選擇對大家影響最大的部分" } },
   { id: 5, type: 'single', text: "同時有好幾件重要的事情需要處理，但你只能先做一件：", options: { A: "先處理影響最大的事情", B: "先處理最需要回應他人的事情", C: "先處理最符合自己目前想投入的事情" } },
@@ -90,384 +60,37 @@ const questions = [
   { id: 27, type: 'single', text: "下面哪一種方式，比較符合你購買飾品的習慣？", options: { A: "買得少，但希望每一件都能戴很久", B: "遇到真正喜歡的，就值得收藏", C: "喜歡依照不同穿搭，擁有各種不同款式" } },
   { id: 28, type: 'single', text: "你最常在哪一種情境下佩戴飾品？", options: { A: "每天都會配戴，已經是日常習慣", B: "外出、聚會或重要場合才會特別配戴", C: "依照當天心情或穿搭決定是否佩戴" } },
   { id: 29, type: 'single', text: "當佩戴飾品時，你通常比較喜歡：", options: { A: "固定戴幾件熟悉、最適合自己的飾品", B: "同一套穿搭用同一組飾品", C: "嘗試不同組合，享受搭配的樂趣" } },
-  { id: 30, type: 'scale', text: "這份測驗的題目整體來說容易理解", options: { 1: "非常不同意", 2: "不太同意", 3: "普通", 4: "同意", 5: "非常同意" } },
-  { id: 31, type: 'scale', text: "大多數題目中，我都能直覺選出最接近自己的答案", options: { 1: "非常不同意", 2: "不太同意", 3: "普通", 4: "同意", 5: "非常同意" } },
-  { id: 32, type: 'scale', text: "這些題目描述的情境，和我平常生活或思考方式有關聯", options: { 1: "非常不同意", 2: "不太同意", 3: "普通", 4: "同意", 5: "非常同意" } },
-  { id: 33, type: 'scale', text: "做完這份測驗後，我會想知道自己的核心魅力分析結果", options: { 1: "非常不同意", 2: "不太同意", 3: "普通", 4: "同意", 5: "非常同意" } },
-  { id: 34, type: 'text', text: "恭喜你完成問卷~對於問卷有建議或其他想法歡迎留言！" }
 ];
 
 export default function App() {
-  const [user, setUser] = useState(null);
-  const [appState, setAppState] = useState('home'); // 'home', 'intro', 'quiz', 'analyzing', 'result'
-  const [userName, setUserName] = useState('');
-  const [currentQuestion, setCurrentQuestion] = useState(0);
-  const [answers, setAnswers] = useState({});
-  const [scores, setScores] = useState({ Warmth: 0, Freedom: 0, Power: 0 });
-  const [finalProfile, setFinalProfile] = useState(null);
-  const [aiError, setAiError] = useState(null);
-  
-  // 問卷輸入狀態
-  const [multiSelectValues, setMultiSelectValues] = useState([]);
-  const [rankingValues, setRankingValues] = useState({});
-  const [textInput, setTextInput] = useState('');
+  const [appState, setAppState] = useState('home');
+  const [userName,setUserName]=useState('');
+  const [currentQuestion,setCurrentQuestion]=useState(0);
+  const [answers,setAnswers]=useState({});
+  const [finalProfile,setFinalProfile]=useState(null);
+  const [feedback,setFeedback]=useState('');
+  const headingRef=useRef(null);
 
-  useEffect(() => {
-    if (!firebaseEnabled || !auth) return;
+  useEffect(()=>{
+    headingRef.current?.focus({preventScroll:true});
+    window.scrollTo(0,0);
+  },[appState,currentQuestion]);
 
-    const initAuth = async () => {
-      try {
-        await signInAnonymously(auth);
-      } catch (error) {
-        console.error("Auth error:", error);
-      }
-    };
-    initAuth();
-
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-    });
-    return () => unsubscribe();
-  }, []);
-
-  const handleStartIntro = () => setAppState('intro');
-
-  const handleStartQuiz = () => {
-    if (!userName.trim()) return;
+  const handleStartIntro=()=>setAppState('intro');
+  const handleStartQuiz=()=>{
+    setAnswers({}); setCurrentQuestion(0); setFinalProfile(null); setFeedback('');
     setAppState('quiz');
-    setCurrentQuestion(0);
-    setAnswers({});
-    setScores({ Warmth: 0, Freedom: 0, Power: 0 });
-    setMultiSelectValues([]);
-    setRankingValues({});
-    setTextInput('');
   };
-
-  const handleNextQuestion = () => {
-    if (currentQuestion < questions.length - 1) {
-      setCurrentQuestion(prev => prev + 1);
-    } else {
-      triggerAnalysis();
-    }
-  };
-
-  const handleSingleAnswer = (option) => {
-    const qId = questions[currentQuestion].id;
-    if (scoringMap[qId]) {
-      const trait = scoringMap[qId][option];
-      setScores(prev => ({ ...prev, [trait]: prev[trait] + 1 }));
-    }
-    setAnswers(prev => ({ ...prev, [qId]: option }));
-    setTimeout(() => { handleNextQuestion(); }, 150);
-  };
-
-  const handleMultiSelectToggle = (option) => {
-    setMultiSelectValues(prev => 
-      prev.includes(option) ? prev.filter(item => item !== option) : [...prev, option]
-    );
-  };
-
-  const submitMultiSelect = () => {
-    if (multiSelectValues.length === 0) return; 
-    const qId = questions[currentQuestion].id;
-    setAnswers(prev => ({ ...prev, [qId]: multiSelectValues.join(', ') }));
-    handleNextQuestion();
-  };
-
-  const handleRankingChange = (option, val) => {
-    setRankingValues(prev => {
-      const newValues = { ...prev };
-      Object.keys(newValues).forEach(k => {
-        if (newValues[k] === val) {
-          delete newValues[k];
-        }
-      });
-      if (prev[option] === val) {
-        delete newValues[option];
-      } else {
-        newValues[option] = val;
-      }
-      return newValues;
-    });
-  };
-
-  const submitRanking = () => {
-    const qId = questions[currentQuestion].id;
-    const formattedRanking = Object.entries(rankingValues)
-      .filter(([_, val]) => val)
-      .map(([opt, val]) => `[${val}] ${opt}`)
-      .join(', ');
-    setAnswers(prev => ({ ...prev, [qId]: formattedRanking || '未填寫' }));
-    handleNextQuestion();
-  };
-
-  const submitText = () => {
-    const qId = questions[currentQuestion].id;
-    const finalText = textInput || '未填寫';
-    const nextAnswers = { ...answers, [qId]: finalText };
-    setAnswers(nextAnswers);
-
-    if (currentQuestion < questions.length - 1) {
-      setCurrentQuestion(prev => prev + 1);
-    } else {
-      triggerAnalysis(nextAnswers);
-    }
-  };
-
-  const buildSheetPayload = (profileName = '', answerSource = answers) => {
-    const payload = {
-      userName,
-      resultProfile: profileName,
-      warmth: scores.Warmth,
-      freedom: scores.Freedom,
-      power: scores.Power
-    };
-
-    questions.forEach(q => {
-      const ansKey = answerSource[q.id];
-      if (!ansKey) {
-        payload['q' + q.id] = '';
-      } else if (q.type === 'single') {
-        payload['q' + q.id] = q.options?.[ansKey] ? `${ansKey}: ${q.options[ansKey]}` : String(ansKey);
-      } else if (q.type === 'multiple') {
-        const keys = String(ansKey).split(',').map(x => x.trim()).filter(Boolean);
-        payload['q' + q.id] = keys.map(k => q.options?.[k] ? `${k}: ${q.options[k]}` : k).join(' | ');
-      } else {
-        payload['q' + q.id] = String(ansKey);
-      }
-    });
-
-    return payload;
-  };
-
-  const postToAppsScript = (payload, timeoutMs = 300000) => {
-    return new Promise((resolve, reject) => {
-      if (!BACKEND_WEBAPP_URL || !BACKEND_WEBAPP_URL.startsWith('https://script.google.com/')) {
-        reject(new Error('尚未設定 Apps Script Web App 網址'));
-        return;
-      }
-
-      const requestId = (globalThis.crypto?.randomUUID?.() || `wrines-${Date.now()}-${Math.random()}`);
-      const iframeName = `wrines_backend_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-      const iframe = document.createElement('iframe');
-      const form = document.createElement('form');
-      const startedAt = Date.now();
-      let stopped = false;
-      let pollTimer = null;
-      let lastPollError = '';
-
-      const cleanup = () => {
-        stopped = true;
-        if (pollTimer) clearTimeout(pollTimer);
-        if (form.parentNode) form.parentNode.removeChild(form);
-        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-      };
-
-      const fail = (message) => {
-        if (stopped) return;
-        cleanup();
-        reject(new Error(message));
-      };
-
-      const jsonpStatus = () => new Promise((res, rej) => {
-        const cbName = `__wrines_cb_${Date.now()}_${Math.random().toString(36).slice(2)}`.replace(/[^A-Za-z0-9_$]/g, '_');
-        const script = document.createElement('script');
-        let done = false;
-
-        const finish = () => {
-          if (done) return;
-          done = true;
-          try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
-          if (script.parentNode) script.parentNode.removeChild(script);
-        };
-
-        const t = setTimeout(() => {
-          finish();
-          rej(new Error('狀態查詢逾時'));
-        }, 12000);
-
-        window[cbName] = (data) => {
-          clearTimeout(t);
-          finish();
-          res(data);
-        };
-
-        script.onerror = () => {
-          clearTimeout(t);
-          finish();
-          rej(new Error('無法讀取 Apps Script 狀態'));
-        };
-
-        const sep = BACKEND_WEBAPP_URL.includes('?') ? '&' : '?';
-        script.src = `${BACKEND_WEBAPP_URL}${sep}action=status&requestId=${encodeURIComponent(requestId)}&prefix=${encodeURIComponent(cbName)}&_=${Date.now()}`;
-        document.head.appendChild(script);
-      });
-
-      const poll = async () => {
-        if (stopped) return;
-        if (Date.now() - startedAt > timeoutMs) {
-          fail(`Apps Script 回應逾時${lastPollError ? `（最後錯誤：${lastPollError}）` : ''}`);
-          return;
-        }
-
-        try {
-          const data = await jsonpStatus();
-          if (data && data.source === 'WRINES_BACKEND' && data.requestId === requestId && !data.pending) {
-            cleanup();
-            if (data.ok) resolve(data);
-            else reject(new Error(data.error || '後端處理失敗'));
-            return;
-          }
-        } catch (err) {
-          lastPollError = err?.message || String(err);
-        }
-
-        pollTimer = setTimeout(poll, 1500);
-      };
-
-      iframe.name = iframeName;
-      iframe.id = iframeName;
-      Object.assign(iframe.style, {
-        position: 'absolute', width: '1px', height: '1px', left: '-9999px', top: '-9999px',
-        border: '0', opacity: '0', pointerEvents: 'none'
-      });
-      document.body.appendChild(iframe);
-
-      form.method = 'POST';
-      form.action = BACKEND_WEBAPP_URL;
-      form.target = iframeName;
-      form.style.display = 'none';
-
-      const fullPayload = { ...payload, requestId };
-      Object.entries(fullPayload).forEach(([key, value]) => {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = key;
-        input.value = value == null ? '' : String(value);
-        form.appendChild(input);
-      });
-
-      document.body.appendChild(form);
-      form.submit();
-      pollTimer = setTimeout(poll, 1200);
-    });
-  };
-  const saveResultToFirestore = async (profileToSave) => {
-    if (user && db) {
-      try {
-        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'quizResults'), {
-          timestamp: serverTimestamp(),
-          userName,
-          scores,
-          resultProfile: profileToSave.charmName,
-          answers
-        });
-      } catch (e) {
-        console.error('Error saving result to Firestore:', e);
-      }
-    }
-  };
-
-  const triggerAnalysis = async (answerSource = answers) => {
-    setAppState('analyzing');
-    setAiError(null);
-
-    const answerDetails = questions.map(q => {
-      if (q.id >= 20 && q.id <= 29 && answerSource[q.id]) {
-        return `Q: ${q.text} A: ${q.options ? q.options[answerSource[q.id]] : answerSource[q.id]}`;
-      }
-      return null;
-    }).filter(Boolean).join('\n');
-
-    const prompt = `
-你現在是一個名為 "W.RINES" 的高級珠寶品牌的魅力分析師。
-請根據以下使用者的測驗數據，生成一份符合我們品牌調性 (溫潤、簡約、充滿自信、高級感) 的個人魅力分析報告。
-
-【使用者數據】
-姓名: ${userName}
-核心特質分數: Power: ${scores.Power}, Freedom: ${scores.Freedom}, Warmth: ${scores.Warmth} (滿分17，分數最高的為主導特質)
-使用者關於飾品偏好的回答:
-${answerDetails}
-
-【你的任務】
-請根據他的主導特質與飾品偏好，回傳一個符合下列格式的 JSON 物件。不要包含任何其他文字或 markdown 標記。
-
-【JSON 格式要求】
-{
-  "charmName": "請為他創造一個 2 字的中文魅力代號 (如: 開界、柔風、原石)",
-  "charmTitle": "對應上方中文的 1 個英文單字 (如: VANGUARD, BREEZE)",
-  "charmDesc": "一段約 50 字的描述，解讀這個名稱，並說明他在關係或工作中的獨特魅力。",
-  "aboutYou": "一段約 80 字的分析，結合他最高分的兩項特質，用溫柔但有力量的語氣給予肯定。",
-  "tags": ["3個描述他的形容詞，如: 開創", "果斷", "獨立"],
-  "jewelry": {
-    "line": "適合他的飾品線條描述 (如: 幾何俐落、圓潤流動)",
-    "size": "適合的尺寸 (如: 小型、中大型)",
-    "weight": "適合的視覺重量 (如: 輕盈、具份量感)",
-    "shine": "適合的光澤 (如: 乾淨亮面、仿舊霧面)",
-    "testMatch": ["推薦單品1", "推薦單品2", "推薦單品3"],
-    "avoid": ["不建議的款式1", "不建議的款式2", "不建議的款式3"],
-    "stylingSuggestion": "一段約 50 字的穿搭建議，結合他回答的佩戴習慣。"
-  }
-}
-`;
-
-    try {
-      const response = await postToAppsScript({
-        action: 'analyze',
-        prompt,
-        ...buildSheetPayload('', answerSource)
-      });
-
-      const parsedProfile = response.profile;
-      if (!parsedProfile?.charmName || !parsedProfile?.jewelry) {
-        throw new Error('Gemini 回傳格式不完整');
-      }
-
-      parsedProfile.finalScores = scores;
-      parsedProfile.traits = {
-        top1: Object.keys(scores).sort((a, b) => scores[b] - scores[a])[0],
-        top2: Object.keys(scores).sort((a, b) => scores[b] - scores[a])[1]
-      };
-
-      setFinalProfile(parsedProfile);
-      setAppState('result');
-      saveResultToFirestore(parsedProfile);
-    } catch (error) {
-      console.error('AI / Google Sheet 後端呼叫失敗，啟用備用方案:', error);
-      setAiError(`AI 連線失敗：${error?.message || '未知錯誤'}；已切換至標準分析模式。`);
-      calculateResultFallback();
-    }
-  };
-
-  const calculateResultFallback = () => {
-    const scoreEntries = Object.entries(scores).sort((a, b) => b[1] - a[1]);
-    const top1 = scoreEntries[0][0];
-    const top2 = scoreEntries[1][0];
-
-    const fallbackProfile = {
-      charmName: top1 === 'Power' ? '開界' : top1 === 'Warmth' ? '柔風' : '原石',
-      charmTitle: top1 === 'Power' ? 'VANGUARD' : top1 === 'Warmth' ? 'BREEZE' : 'ESSENCE',
-      charmDesc: '你的魅力常在有主見卻不僵化的選擇中展現，既保有自己的方向，也能為新的可能留下空間。',
-      aboutYou: `你的 ${top1} 與 ${top2} 形成穩定的雙核心。你願意親自嘗試、尋找新方法，也能建立架構、承擔責任並推進成果。這是一份溫柔而堅定的力量。`,
-      tags: ['獨特', '真誠', '有風格'],
-      jewelry: {
-        line: '幾何俐落、精簡結構',
-        size: '中小型',
-        weight: '輕至中等',
-        shine: '乾淨金屬光澤',
-        testMatch: ['小型幾何金屬耳環', '結構俐落的細鍊墜飾', '有細節特色的簡約戒指'],
-        avoid: ['線條過度柔弱的款式', '只追求吸睛難以長期配戴的設計', '價格與材質不相稱的流行單品'],
-        stylingSuggestion: '你適合小巧、俐落且帶有設計辨識度的金屬飾品。外出可固定以一件熟悉的單品作為重點，選購時兼顧材質與做工會更符合你的習慣。'
-      },
-      finalScores: scores,
-      traits: { top1, top2 }
-    };
-
-    setFinalProfile(fallbackProfile);
+  const next=()=>{
+    if (!answers[questions[currentQuestion].id]) return;
+    if (currentQuestion<questions.length-1) { setCurrentQuestion(currentQuestion+1); return; }
+    if (questions.some(q=>!answers[q.id])) return;
+    const scores={Power:0,Warmth:0,Freedom:0};
+    for(const [id,options] of Object.entries(scoringMap)) scores[options[answers[id]]]++;
+    setFinalProfile(report(scores,answers));
     setAppState('result');
-    saveResultToFirestore(fallbackProfile);
   };
-
+  const goBack=()=> currentQuestion>0 ? setCurrentQuestion(currentQuestion-1) : setAppState('intro');
 
   if (appState === 'home') {
     return (
@@ -478,7 +101,7 @@ ${answerDetails}
           <h2 className="text-lg mb-6 font-medium tracking-[0.2em]">魅力探索測驗</h2>
           <div className="w-8 h-[1px] mx-auto mb-8" style={{ backgroundColor: colors.accent }}></div>
           <p className="text-sm leading-loose text-justify mb-12" style={{ color: colors.textMuted }}>
-            透過 34 個情境問題，探索你內在的 Power、Freedom 與 Warmth，尋找最適合你的專屬珠寶語言。
+            透過 17 題核心魅力與 10 題飾品偏好，找出你目前偏向的魅力，以及適合你的飾品線條。
           </p>
           <button onClick={handleStartIntro} className="w-full py-4 text-white rounded-none transition-opacity hover:opacity-90 flex items-center justify-center tracking-[0.2em] text-sm" style={{ backgroundColor: colors.accent }}>
             開始探索 <ChevronRight size={16} className="ml-2" />
@@ -497,30 +120,19 @@ ${answerDetails}
             <p>每個人都有屬於自己的魅力。</p>
             <p>有些人自然展現影響力，有些人擅長建立連結，也有人總能保持獨特與自由。</p>
             <p>這份測驗希望了解面對選擇時，你最自然的思考方式、與他人互動時，最自然的建立關係方式，以及面對未知、創造、成果與自我表達時，最傾向採取的心理策略。</p>
-            <p>請依照平常「直覺」作答，每一個選項都有不同魅力的表現方式，測驗時間約為 10 分鐘。</p>
+            <p>依照你平常的直覺作答。結果是探索穿搭與選品的線索，不是心理診斷。</p>
             <p className="font-medium text-base mt-8" style={{ color: colors.textMain }}>真正的魅力，不是變成別人眼中的完美。<br/>而是讓獨一無二的自己被看見。</p>
           </div>
           <div className="mb-8 border-t pt-8" style={{ borderColor: colors.border }}>
-            <label className="block text-sm font-medium mb-4 tracking-widest" style={{ color: colors.textMain }}>
-              你的姓名或暱稱 <span className="text-red-500">*</span>
+            <label htmlFor="nickname" className="block text-sm font-medium mb-4 tracking-widest" style={{ color: colors.textMain }}>
+              你的暱稱（選填）
             </label>
-            <input type="text" className="w-full p-4 border focus:outline-none transition-colors tracking-widest text-sm" style={{ borderColor: colors.border, color: colors.textMain, backgroundColor: '#faf9f7' }} placeholder="請輸入姓名或暱稱..." value={userName} onChange={(e) => setUserName(e.target.value)} />
+            <input id="nickname" type="text" maxLength={32} autoComplete="off" className="w-full p-4 border focus:outline-none transition-colors tracking-widest text-sm" style={{ borderColor: colors.border, color: colors.textMain, backgroundColor: '#faf9f7' }} placeholder="可不填" value={userName} onChange={(e) => setUserName(e.target.value)} />
+          <p className="text-xs leading-relaxed mt-3" style={{color:colors.textMuted}}>作答與暱稱只在本次頁面中計算及顯示，不會上傳、儲存或加入行銷名單。重新整理頁面會清除答案。</p>
           </div>
-          <button onClick={handleStartQuiz} disabled={!userName.trim()} className="w-full py-4 text-white text-sm tracking-[0.2em] transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center" style={{ backgroundColor: colors.accent }}>
+          <button onClick={handleStartQuiz} className="w-full py-4 text-white text-sm tracking-[0.2em] transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center" style={{ backgroundColor: colors.accent }}>
             進入測驗 <ChevronRight size={16} className="ml-2" />
           </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (appState === 'analyzing') {
-    return (
-      <div className="min-h-screen font-sans flex flex-col items-center justify-start sm:justify-center px-4 py-6 sm:p-6 overflow-x-hidden" style={{ backgroundColor: colors.bg, color: colors.textMain }}>
-        <div className="text-center animate-pulse">
-           <div className="w-16 h-16 border-4 border-t-transparent rounded-full animate-spin mx-auto mb-8" style={{ borderColor: colors.border, borderTopColor: colors.accent }}></div>
-           <h2 className="text-lg tracking-[0.2em] font-light">正在為您生成專屬魅力報告...</h2>
-           <p className="text-sm mt-4 tracking-widest" style={{ color: colors.textMuted }}>W.RINES AI 正在結合您的答案進行分析</p>
         </div>
       </div>
     );
@@ -529,64 +141,10 @@ ${answerDetails}
   if (appState === 'quiz') {
     const q = questions[currentQuestion];
     
-    if (!q) {
-        return null; // Or some fallback UI, but it should transition away quickly
-    }
+    const progress = ((currentQuestion+1) / questions.length) * 100;
+    const selected = answers[q.id];
+    const last = currentQuestion === questions.length-1;
 
-    const progress = ((currentQuestion) / questions.length) * 100;
-
-    const renderQuestionOptions = () => {
-      if (q.type === 'single' || q.type === 'scale') {
-        return (
-          <div className="space-y-3 w-full">
-            {Object.entries(q.options).map(([key, value]) => (
-              <button key={key} onClick={() => handleSingleAnswer(key)} className="w-full p-5 border text-left bg-white transition-all text-sm tracking-[0.1em]" style={{ borderColor: colors.border, color: colors.textMain }} onMouseEnter={(e) => { e.currentTarget.style.borderColor = colors.accent; e.currentTarget.style.backgroundColor = '#faf9f7'; }} onMouseLeave={(e) => { e.currentTarget.style.borderColor = colors.border; e.currentTarget.style.backgroundColor = 'white'; }}>
-                <span className="font-medium mr-2">{q.type === 'single' ? `${key}.` : ''}</span> {value}
-              </button>
-            ))}
-          </div>
-        );
-      }
-      if (q.type === 'multiple') {
-        return (
-          <div className="space-y-3 w-full">
-             {Object.entries(q.options).map(([key, value]) => (
-              <label key={key} className="flex items-center w-full p-5 border bg-white cursor-pointer transition-all" style={{ borderColor: multiSelectValues.includes(key) ? colors.accent : colors.border }}>
-                <input type="checkbox" className="mr-4 accent-[#5C544D] w-4 h-4" checked={multiSelectValues.includes(key)} onChange={() => handleMultiSelectToggle(key)} />
-                <span className="text-sm tracking-[0.1em]" style={{ color: colors.textMain }}>{key}. {value}</span>
-              </label>
-            ))}
-            <button onClick={submitMultiSelect} className="w-full py-4 mt-6 text-white text-sm tracking-[0.2em] transition-opacity hover:opacity-90 disabled:opacity-50" style={{ backgroundColor: colors.accent }} disabled={multiSelectValues.length === 0}>下一題 NEXT</button>
-          </div>
-        );
-      }
-      if (q.type === 'ranking') {
-        return (
-          <div className="space-y-3 w-full">
-            <p className="text-xs mb-4" style={{ color: colors.textMuted }}>*請點擊數字 1、2、3、4 為下列選項排序 (1 為最想，4 為最不想)</p>
-             {Object.entries(q.options).map(([key, value]) => (
-              <div key={key} className="flex flex-col sm:flex-row items-start sm:items-center w-full p-4 border bg-white" style={{ borderColor: colors.border }}>
-                <span className="text-sm tracking-[0.1em] mb-4 sm:mb-0 sm:flex-1" style={{ color: colors.textMain }}>{key}. {value}</span>
-                <div className="flex space-x-2">
-                  {[1, 2, 3, 4].map(num => (
-                    <button key={num} onClick={() => handleRankingChange(key, num)} className="w-10 h-10 flex items-center justify-center border text-sm transition-colors rounded-sm" style={{ borderColor: rankingValues[key] === num ? colors.accent : colors.border, backgroundColor: rankingValues[key] === num ? colors.accent : 'transparent', color: rankingValues[key] === num ? 'white' : colors.textMuted }}>{num}</button>
-                  ))}
-                </div>
-              </div>
-            ))}
-            <button onClick={submitRanking} className="w-full py-4 mt-6 text-white text-sm tracking-[0.2em] transition-opacity hover:opacity-90 disabled:opacity-50" style={{ backgroundColor: colors.accent }} disabled={Object.keys(rankingValues).length < 4}>下一題 NEXT</button>
-          </div>
-        );
-      }
-      if (q.type === 'text') {
-        return (
-          <div className="space-y-4 w-full">
-             <textarea className="w-full h-32 p-4 border focus:outline-none resize-none text-sm tracking-wide" style={{ borderColor: colors.border, color: colors.textMain }} placeholder="請輸入您的建議或想法..." value={textInput} onChange={(e) => setTextInput(e.target.value)} />
-             <button onClick={submitText} className="w-full py-4 text-white text-sm tracking-[0.2em] transition-opacity hover:opacity-90" style={{ backgroundColor: colors.accent }}>完成測驗 SUBMIT</button>
-          </div>
-        );
-      }
-    };
 
     return (
       <div className="min-h-screen font-sans flex flex-col items-center justify-start sm:justify-center px-4 py-6 sm:p-6 overflow-x-hidden" style={{ backgroundColor: colors.bg, color: colors.textMain }}>
@@ -596,29 +154,41 @@ ${answerDetails}
             <div className="mt-6 w-full h-[2px]" style={{ backgroundColor: colors.border }}>
               <div className="h-[2px] transition-all duration-300" style={{ width: `${progress}%`, backgroundColor: colors.accent }}></div>
             </div>
-            <div className="text-xs mt-3 tracking-widest" style={{ color: colors.textMuted }}>{currentQuestion + 1} / {questions.length}</div>
+            <div aria-live="polite" className="text-xs mt-3 tracking-widest" style={{ color: colors.textMuted }}>{currentQuestion + 1} / {questions.length} ・ {q.id<=19?'核心魅力':'飾品偏好'}</div>
           </div>
           <div className="bg-white p-5 sm:p-8 md:p-10 w-full rounded-2xl shadow-sm border mb-8 min-h-[160px] flex flex-col items-center justify-center text-center" style={{ borderColor: colors.border }}>
-            <h2 className="text-base leading-loose tracking-[0.1em]" style={{ color: colors.textMain, marginBottom: q.image ? '1.5rem' : '0' }}>{q.text}</h2>
+            <h2 ref={headingRef} tabIndex={-1} id="question" className="text-base leading-loose tracking-[0.1em]" style={{ color: colors.textMain, marginBottom: q.image ? '1.5rem' : '0' }}>{q.text}</h2>
             {q.image && (
-              <img src={q.image} alt="飾品參考圖" className="w-full max-w-lg max-h-[240px] sm:max-h-[340px] md:max-h-[420px] rounded-sm object-contain" onError={(e) => { e.target.onerror = null; e.target.src = 'https://placehold.co/800x260/faf9f7/8b8276?text=圖片載入失敗，請參考文字選項'; }} />
+              <img src={asset(q.image)} alt="飾品參考圖" className="w-full max-w-lg max-h-[240px] sm:max-h-[340px] md:max-h-[420px] rounded-sm object-contain" onError={(e)=>{e.currentTarget.hidden=true;}} />
             )}
           </div>
-          <div className="w-full max-w-md">{renderQuestionOptions()}</div>
+          <fieldset key={q.id} className="w-full max-w-md space-y-3" aria-labelledby="question">
+            {Object.entries(q.options).map(([key,value])=>(
+              <label key={key} className="flex w-full items-center gap-3 p-4 border cursor-pointer focus-within:ring-2 focus-within:ring-[#5C544D] text-sm leading-relaxed" style={{backgroundColor:selected===key?'#F3EFE9':'white',borderColor:selected===key?colors.accent:colors.border}}>
+                <input type="radio" name={`q${q.id}`} value={key} checked={selected===key} onChange={()=>setAnswers(prev=>({...prev,[q.id]:key}))} className="accent-[#5C544D] shrink-0"/>
+                <span>{value}</span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="flex gap-3 w-full max-w-md mt-6">
+            <button type="button" onClick={goBack} className="border border-[#5C544D] px-5 py-3 text-sm">{currentQuestion===0?'回到說明':'上一題'}</button>
+            <button type="button" disabled={!selected} onClick={next} className="flex-1 px-5 py-3 text-white text-sm disabled:opacity-50" style={{backgroundColor:colors.accent}}>{last?'看我的魅力結果':'下一題'}</button>
+          </div>
         </div>
       </div>
     );
   }
 
   if (appState === 'result' && finalProfile) {
-    const totalCore = 17;
+    const totalCore = Object.keys(scoringMap).length;
+    const item=finalProfile.product;
     const pW = Math.round((finalProfile.finalScores.Warmth / totalCore) * 100) || 0;
     const pF = Math.round((finalProfile.finalScores.Freedom / totalCore) * 100) || 0;
     const pP = Math.round((finalProfile.finalScores.Power / totalCore) * 100) || 0;
 
     return (
       <div className="min-h-screen font-sans flex flex-col items-center justify-center py-12 px-4 sm:px-6" style={{ backgroundColor: colors.bg }}>
-        {aiError && <div className="mb-4 text-xs text-red-500 tracking-widest">{aiError}</div>}
+
         
         <div className="max-w-[700px] w-full bg-[#F9F8F6] shadow-[0_20px_50px_-20px_rgba(0,0,0,0.1)] border" style={{ borderColor: colors.border }}>
           
@@ -626,10 +196,10 @@ ${answerDetails}
           <div className="p-6 sm:p-8 md:p-16">
             <div className="text-center mb-16">
               <h1 className="text-3xl font-light tracking-[0.3em] mb-4">W.RINES</h1>
-              <h2 className="text-xs tracking-[0.4em] uppercase" style={{ color: colors.textMuted }}>PERSONAL CHARM PROFILE</h2>
-              <div className="mt-6 text-sm tracking-[0.2em] font-medium border-t inline-block pt-6" style={{ borderColor: colors.border }}>
-                <span style={{ color: colors.textMuted }}>FOR</span> <span className="uppercase ml-2">{userName}</span>
-              </div>
+              <h2 ref={headingRef} tabIndex={-1} className="text-xs tracking-[0.4em] uppercase" style={{ color: colors.textMuted }}>我的魅力結果</h2>
+              {userName.trim() && <div className="mt-6 text-sm tracking-[0.2em] font-medium border-t inline-block pt-6" style={{ borderColor: colors.border }}>
+                <span style={{ color: colors.textMuted }}>FOR</span> <span className="uppercase ml-2">{userName.trim()}</span>
+              </div>}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-16">
@@ -644,10 +214,22 @@ ${answerDetails}
                   {finalProfile.traits.top1} • {finalProfile.traits.top2}
                 </div>
                 <p className="text-sm leading-loose text-justify" style={{ color: colors.textMain }}>{finalProfile.charmDesc}</p>
+                <div className="mt-5 border bg-white p-4" style={{borderColor:colors.border}}>
+                  {item ? <div className="flex items-start gap-4">
+                    <a href={item.href} className="shrink-0">
+                      <img src={asset(`${IMAGE_BASE}picks/${item.file}`)} alt={item.name} width="80" height="80" className="w-20 h-20 object-cover" />
+                    </a>
+                    <div className="text-sm leading-relaxed">
+                      <a href={item.href} className="font-semibold underline underline-offset-2">{item.name}</a>
+                      <p className="mt-1" style={{color:colors.textMuted}}>{item.why}</p>
+                    </div>
+                  </div>:<p className="text-sm leading-relaxed">流光系列還在選品中。可以先從有動勢的線條開始找。</p>}
+                  <a href={finalProfile.category} className="mt-4 block p-3 text-white text-center text-sm" style={{backgroundColor:colors.accent}}>{item?`看${finalProfile.charmName}飾品`:'逛全部商品'}</a>
+                </div>
               </div>
 
               <div>
-                <h3 className="text-[10px] font-medium tracking-[0.2em] mb-6 uppercase border-t pt-4" style={{ color: colors.textMuted, borderColor: colors.border }}>CHARM DISTRIBUTION<br/>分佈佔比</h3>
+                <h3 className="text-[10px] font-medium tracking-[0.2em] mb-6 uppercase border-t pt-4" style={{ color: colors.textMuted, borderColor: colors.border }}>CHARM DISTRIBUTION<br/>作答比重（四捨五入）</h3>
                 <div className="space-y-6 mb-12">
                   <div>
                     <div className="flex justify-between text-xs mb-2 tracking-wider">
@@ -716,7 +298,7 @@ ${answerDetails}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-12 mb-16">
               <div>
-                <h4 className="text-[10px] font-medium tracking-[0.2em] mb-6 uppercase border-b border-dashed pb-2" style={{ color: colors.textMuted, borderColor: colors.border }}>TEST MATCH</h4>
+                <h4 className="text-[10px] font-medium tracking-[0.2em] mb-6 uppercase border-b border-dashed pb-2" style={{ color: colors.textMuted, borderColor: colors.border }}>選品方向</h4>
                 <ul className="space-y-3">
                   {finalProfile.jewelry.testMatch.map((item, idx) => (
                     <li key={idx} className="text-sm tracking-wide flex items-start">
@@ -727,7 +309,7 @@ ${answerDetails}
                 </ul>
               </div>
               <div>
-                <h4 className="text-[10px] font-medium tracking-[0.2em] mb-6 uppercase border-b border-dashed pb-2" style={{ color: colors.textMuted, borderColor: colors.border }}>AVOID</h4>
+                <h4 className="text-[10px] font-medium tracking-[0.2em] mb-6 uppercase border-b border-dashed pb-2" style={{ color: colors.textMuted, borderColor: colors.border }}>購買前可想想</h4>
                 <ul className="space-y-3">
                   {finalProfile.jewelry.avoid.map((item, idx) => (
                     <li key={idx} className="text-sm tracking-wide flex items-start" style={{ color: colors.textMuted }}>
@@ -740,7 +322,7 @@ ${answerDetails}
             </div>
 
             <div>
-              <h4 className="text-[10px] font-medium tracking-[0.2em] mb-4 uppercase border-t pt-6" style={{ color: colors.textMuted, borderColor: colors.border }}>STYLING SUGGESTION</h4>
+              <h4 className="text-[10px] font-medium tracking-[0.2em] mb-4 uppercase border-t pt-6" style={{ color: colors.textMuted, borderColor: colors.border }}>搭配建議</h4>
               <p className="text-sm leading-loose text-justify mb-16" style={{ color: colors.textMain }}>{finalProfile.jewelry.stylingSuggestion}</p>
             </div>
 
@@ -750,8 +332,16 @@ ${answerDetails}
           </div>
         </div>
 
-        <div className="mt-12 text-center pb-12">
-          <button onClick={() => setAppState('home')} className="text-xs tracking-[0.2em] transition-colors border-b pb-1" style={{ color: colors.textMuted, borderColor: 'transparent' }} onMouseEnter={(e) => { e.currentTarget.style.color = colors.accent; e.currentTarget.style.borderColor = colors.accent; }} onMouseLeave={(e) => { e.currentTarget.style.color = colors.textMuted; e.currentTarget.style.borderColor = 'transparent'; }}>
+        <details className="mt-8 max-w-[700px] w-full bg-white p-5 border" style={{borderColor:colors.border}}>
+          <summary className="cursor-pointer text-sm font-semibold">想告訴我們這份測驗哪裡可以更好？（選填）</summary>
+          <label htmlFor="feedback" className="block mt-4 text-sm">你的回饋</label>
+          <p className="text-xs mt-2">回饋不會自動送出。下方按鈕只開啟郵件草稿，不會帶入你的暱稱或答案；請不要在回饋填寫敏感資料。</p>
+          <textarea id="feedback" className="w-full mt-3 p-3 border" rows="3" value={feedback} maxLength={800} onChange={e=>setFeedback(e.target.value)}/>
+          {feedback.trim() && <a className="inline-block mt-3 underline underline-offset-4 text-sm" href={`mailto:wrinestracy14108@gmail.com?subject=${encodeURIComponent('W.RINES 魅力測驗回饋')}&body=${encodeURIComponent(feedback.trim())}`}>用電子郵件分享回饋</a>}
+        </details>
+        <div className="mt-8 flex gap-8 text-center pb-12">
+          <a href="https://wrines.com/" className="text-sm underline underline-offset-4">回 W.RINES 官網</a>
+          <button onClick={() => {setUserName('');setAnswers({});setCurrentQuestion(0);setFinalProfile(null);setFeedback('');setAppState('home');}} className="text-xs tracking-[0.2em] transition-colors border-b pb-1" style={{ color: colors.textMuted, borderColor: 'transparent' }} onMouseEnter={(e) => { e.currentTarget.style.color = colors.accent; e.currentTarget.style.borderColor = colors.accent; }} onMouseLeave={(e) => { e.currentTarget.style.color = colors.textMuted; e.currentTarget.style.borderColor = 'transparent'; }}>
             重新測驗
           </button>
         </div>
