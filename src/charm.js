@@ -12,27 +12,72 @@ const records = {
 };
 
 const axisKeys = ['Power', 'Warmth', 'Freedom'];
-const basic = {Power:'POISE',Warmth:'RESONANCE',Freedom:'FLUX'};
-const dual = {'Freedom+Power':'VANGUARD','Freedom+Warmth':'MUSE','Power+Warmth':'GRACE'};
+// Reference answer mixes for Power, Warmth and Freedom, not population norms.
+const references = {
+  POISE: [65, 17.5, 17.5],
+  RESONANCE: [17.5, 65, 17.5],
+  FLUX: [17.5, 17.5, 65],
+  GRACE: [46, 46, 8],
+  VANGUARD: [46, 8, 46],
+  MUSE: [8, 46, 46],
+  HARMONY: [100 / 3, 100 / 3, 100 / 3],
+};
 
-export function classify(scores) {
-  const ordered = axisKeys.map(axis => [axis, scores[axis] ?? 0]).sort((a,b)=>b[1]-a[1]);
-  const total = ordered.reduce((a,x)=>a+x[1],0);
-  if (!total) return 'HARMONY';
-  const [[a,hi],[b,mid],[,lo]]=ordered;
-  if ((hi-lo)*100<=8*total) return 'HARMONY';
-  if ((hi-mid)*100<=8*total && ((mid-lo)*100>=6*total || (hi===mid && lo<mid))) return dual[[a,b].sort().join('+')];
-  return basic[a];
+const gestures = {
+  POISE: ['先抓住重點、讓方向清楚', '有俐落邊緣的開口戒指', '一點幾何線條'],
+  RESONANCE: ['察覺對方的感受、拉近距離', '圓珠耳釘', '一點柔和的珠光'],
+  FLUX: ['保留彈性、隨情境調整', '會隨步伐晃動的細鏈耳環', '一點垂墜的動態'],
+  GRACE: ['顧及感受，同時讓事情往前走', '有弧線、輪廓清楚的戒指', '一點柔和的弧線'],
+  VANGUARD: ['沿著自己的方向試新做法', '造型略不對稱的耳扣', '一點不對稱的反差'],
+  MUSE: ['觀察細節，用自己的方式表達', '葉形或花瓣造型的戒指', '一點自然形狀的細節'],
+  HARMONY: ['在不同場合切換做法', '比例乾淨的細鍊', '一段乾淨的留白'],
+};
+
+export function rankCharms(scores) {
+  const points=axisKeys.map(axis=>scores[axis] ?? 0);
+  const total=points.reduce((sum,value)=>sum+value,0);
+  const mix=points.map(value=>total ? 100*value/total : 100/3);
+  // Normalize Euclidean distance by the largest distance between two mixes.
+  // Rank using displayed tenths. Identical displayed scores share a rank.
+  const ordered=Object.entries(references).map(([id, reference], index)=>({
+    id,name:records[id][0],index,
+    tenths:Math.round(1000-10*Math.hypot(...mix.map((value,i)=>value-reference[i]))/Math.SQRT2),
+  })).sort((a,b)=>b.tenths-a.tenths || a.index-b.index);
+  return ordered.map(({id,name,tenths},i)=>({
+    id,name,tenths,
+    score:(tenths/10).toFixed(1),
+    rank:i>0 && ordered[i-1].tenths===tenths
+      ? ordered.findIndex(entry=>entry.tenths===tenths)+1 : i+1,
+  }));
 }
 
-export function report(scores, answers) {
-  const id=classify(scores);
+export function classify(scores) {
+  return rankCharms(scores)[0].id;
+}
+
+export function report(scores, answers={}) {
+  const ranking=rankCharms(scores);
+  const [primary,secondary]=ranking;
+  const id=primary.id;
   const [charmName,charmDesc,line,size,weight,shine,tags,product]=records[id];
-  const names={Power:'力量',Warmth:'溫度',Freedom:'自由'};
-  const axes=axisKeys.slice().sort((a,b)=>scores[b]-scores[a]);
+  const gap=primary.tenths-secondary.tenths;
+  const closeness=gap===0?'tie':gap<=60?'close':gap<=150?'blend':'lead';
+  const [firstGesture,,firstAccent]=gestures[id];
+  const [secondGesture,secondPiece,secondAccent]=gestures[secondary.id];
+  const [,,secondLine]=records[secondary.id];
+  const otherTies=ranking.slice(2).filter(charm=>charm.tenths===secondary.tenths);
+  const tieNote=otherTies.length
+    ? `${otherTies.map(charm=>charm.name).join('、')}也同為第 ${secondary.rank} 名。這裡依固定順序選兩組解讀，同分不代表誰比較強。`
+    : gap===0?'兩組並列第一；顯示順序不代表強弱。':'';
+  const aboutYou={
+    tie:`「${charmName}」和「${secondary.name}」同分。你可以先看當下更想${firstGesture}，還是${secondGesture}，不用硬挑一個代表自己。`,
+    close:`這兩組很接近。你可能在有些場合想${firstGesture}，換個場合又想${secondGesture}，兩面都不必藏起來。`,
+    blend:`「${charmName}」略偏前。可以先試著${firstGesture}，也可以在需要時${secondGesture}。`,
+    lead:`這次的答案更靠近「${charmName}」：${firstGesture}是較鮮明的線索。「${secondary.name}」是另一個可嘗試的方向，不必每次都用同樣的比例呈現。`,
+  }[closeness];
   const category=id==='FLUX'?catalog:`${catalog}/${encodeURIComponent(charmName+id)}`;
-  const occasion={A:'平常每天戴',B:'出門或聚會時戴',C:'依穿搭和心情決定是否佩戴'}[answers[28]];
-  const style={A:'先用一件熟悉的飾品當主角。',B:'同一套穿搭裡，讓飾品共享一個線條或色調。',C:'先挑一件焦點，再試一個和它不同質感的搭法。'}[answers[29]];
+  const occasion={A:'你偏好日常配戴，',B:'你多半在聚會或特別出門時戴飾品，',C:'你會依心情或穿搭選飾品，'}[answers[28]];
+  const style={A:'可以先從手邊最常戴的飾品開始。',B:'想成套戴時，讓兩件飾品用同一色調就不容易搶戲。',C:'喜歡換搭法的話，可以把第二件換到不同部位，看看視線會落在哪裡。'}[answers[29]];
   const lines={A:'幾何俐落',B:'圓潤柔和',C:'自然不規則'};
   const surface={A:'乾淨金屬光澤',B:'柔和珍珠光',C:'有辨識度的設計'};
   const presence={A:'小巧細緻',B:'比例適中',C:'明顯焦點'};
@@ -43,15 +88,25 @@ export function report(scores, answers) {
     26:{A:'猶豫時先核對價格和材質',B:'猶豫時先想一個會戴它的場合',C:'猶豫時別急著購買'},
     27:{A:'不求多，選能長期配戴的款式',B:'真的喜歡再買，不用湊一整套',C:'先用一件單品嘗試不同風格'},
   };
+  const preferredLine=lines[answers[20]]??line;
+  const preferredFinish=surface[answers[21]]??shine;
+  const scale=presence[answers[22]]??size;
+  const sizeInstruction={A:'挑小巧一點，讓細節近看才被發現。',B:'選中等尺寸，讓衣服與飾品都留有空間。',C:'把焦點集中在一件，其餘配件簡化。'}[answers[22]]??'';
+  const startingPiece={A:'找輪廓俐落的耳釘',B:'試一副圓弧形的耳扣',C:'試一枚輪廓不規則的戒指'}[answers[20]]??`從${line}的飾品開始`;
+  const finishInstruction={A:'保留乾淨的金屬光',B:'搭一點柔和的珍珠光',C:'保留一個有辨識度的設計細節'}[answers[21]]??`保留${shine}`;
+  const pairing=closeness==='lead'
+    ? `再用${secondAccent}呼應「${secondary.name}」，點到為止就好。`
+    : `一套穿搭可以用${firstAccent}呼應「${charmName}」，換一套則試${secondPiece}，讓「${secondary.name}」也有當主角的機會。`;
   return {
-    charmName,charmTitle:id,charmDesc,category,
-    aboutYou:id==='HARMONY'?'三個方向的作答比重接近；你可以依不同場合，選擇讓哪一面更明顯。':`這次答案中，「${names[axes[0]]}」與「${names[axes[1]]}」的比重較高。這是目前的風格線索，不是固定的人格標籤。`,
-    tags,traits:{top1:names[axes[0]],top2:names[axes[1]]},finalScores:scores,
+    charmName,charmTitle:id,charmDesc,category, ranking, primary,secondary,
+    secondDesc:records[secondary.id][1],gap:(gap/10).toFixed(1),closeness,aboutYou,tieNote,
+    tags,finalScores:scores,
     product:product?{name:product[0],href:item(product[1]),file:product[2]+'.jpg',why:product[3]}:null,
-    jewelry:{line:lines[answers[20]]??line,size:presence[answers[22]]??size,weight,shine:surface[answers[21]]??shine,
-      testMatch:[`魅力線索：${line}`,`你想留下的印象：${impression[answers[23]]??'自然有辨識度'}`],
+    jewelry:{
+      line:preferredLine,size:scale,weight,shine:preferredFinish,
+      testMatch:[`「${charmName}」的線條：${line}`,`「${secondary.name}」的線條：${secondLine}`,`你想留下的印象：${impression[answers[23]]??'自然有辨識度'}`],
       avoid:[24,25,26,27].map(i=>buy[i][answers[i]]).filter(Boolean),
-      stylingSuggestion:`${occasion?'如果你習慣'+occasion+'，':''}${style??'先戴一件能帶出這種線條的飾品。'}${id==='FLUX'?'例如試著觀察，垂墜飾品在走動時帶出的線條。':''}`
+      stylingSuggestion:`${occasion??''}可以先${startingPiece}，${finishInstruction}。${sizeInstruction}${pairing}${style??''}`,
     },
   };
 }

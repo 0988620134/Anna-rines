@@ -101,7 +101,7 @@ export default function App() {
           <h2 className="text-lg mb-6 font-medium tracking-[0.2em]">魅力探索測驗</h2>
           <div className="w-8 h-[1px] mx-auto mb-8" style={{ backgroundColor: colors.accent }}></div>
           <p className="text-sm leading-loose text-justify mb-12" style={{ color: colors.textMuted }}>
-            透過 17 題核心魅力與 10 題飾品偏好，找出你目前偏向的魅力，以及適合你的飾品線條。
+            透過 17 題核心魅力與 10 題飾品偏好，找出你最接近的兩種魅力語言，以及適合你的飾品搭配。
           </p>
           <button onClick={handleStartIntro} className="w-full py-4 text-white rounded-none transition-opacity hover:opacity-90 flex items-center justify-center tracking-[0.2em] text-sm" style={{ backgroundColor: colors.accent }}>
             開始探索 <ChevronRight size={16} className="ml-2" />
@@ -206,14 +206,16 @@ export default function App() {
               <div>
                 <h3 className="text-[10px] font-medium tracking-[0.2em] mb-6 uppercase border-t pt-4" style={{ color: colors.textMuted, borderColor: colors.border }}>NAME STORY<br/>名稱解讀</h3>
                 <div className="mb-6">
-                  <div className="text-[10px] tracking-[0.2em] uppercase mb-1" style={{ color: colors.textMuted }}>YOUR CHARM NAME</div>
+                  <div className="text-[10px] tracking-[0.2em] uppercase mb-1" style={{ color: colors.textMuted }}>第一組魅力語言 ・ {finalProfile.primary.score} 分</div>
                   <h4 className="text-4xl sm:text-5xl font-light mb-2">{finalProfile.charmName}</h4>
                   <div className="text-sm tracking-[0.3em] uppercase" style={{ color: colors.textMuted }}>{finalProfile.charmTitle}</div>
                 </div>
-                <div className="text-xs tracking-[0.2em] mb-6 font-medium uppercase" style={{ color: colors.accent }}>
-                  {finalProfile.traits.top1} • {finalProfile.traits.top2}
+                <p className="text-sm leading-loose" style={{ color: colors.textMain }}>{finalProfile.charmDesc}</p>
+                <div className="mt-6 border-t pt-5" style={{borderColor:colors.border}}>
+                  <div className="text-[10px] tracking-[0.2em] mb-2" style={{color:colors.textMuted}}>第二組魅力語言 ・ {finalProfile.secondary.score} 分</div>
+                  <h4 className="text-2xl font-light mb-2">{finalProfile.secondary.name} <span className="text-xs tracking-widest" style={{color:colors.textMuted}}>{finalProfile.secondary.id}</span></h4>
+                  <p className="text-sm leading-loose">{finalProfile.secondDesc}</p>
                 </div>
-                <p className="text-sm leading-loose text-justify" style={{ color: colors.textMain }}>{finalProfile.charmDesc}</p>
                 <div className="mt-5 border bg-white p-4" style={{borderColor:colors.border}}>
                   {item ? <div className="flex items-start gap-4">
                     <a href={item.href} className="shrink-0">
@@ -229,39 +231,24 @@ export default function App() {
               </div>
 
               <div>
-                <h3 className="text-[10px] font-medium tracking-[0.2em] mb-6 uppercase border-t pt-4" style={{ color: colors.textMuted, borderColor: colors.border }}>CHARM DISTRIBUTION<br/>作答比重（四捨五入）</h3>
-                <div className="space-y-6 mb-12">
-                  <div>
-                    <div className="flex justify-between text-xs mb-2 tracking-wider">
-                      <span style={{ color: colors.textMain }}>POWER</span>
-                      <span style={{ color: colors.textMuted }}>{pP}%</span>
-                    </div>
-                    <div className="w-full h-[1px]" style={{ backgroundColor: colors.border }}>
-                      <div className="h-[2px]" style={{ width: `${pP}%`, backgroundColor: colors.accent, marginTop: '-0.5px' }}></div>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-xs mb-2 tracking-wider">
-                      <span style={{ color: colors.textMain }}>FREEDOM</span>
-                      <span style={{ color: colors.textMuted }}>{pF}%</span>
-                    </div>
-                    <div className="w-full h-[1px]" style={{ backgroundColor: colors.border }}>
-                      <div className="h-[2px]" style={{ width: `${pF}%`, backgroundColor: colors.accent, marginTop: '-0.5px' }}></div>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-xs mb-2 tracking-wider">
-                      <span style={{ color: colors.textMain }}>WARMTH</span>
-                      <span style={{ color: colors.textMuted }}>{pW}%</span>
-                    </div>
-                    <div className="w-full h-[1px]" style={{ backgroundColor: colors.border }}>
-                      <div className="h-[2px]" style={{ width: `${pW}%`, backgroundColor: colors.accent, marginTop: '-0.5px' }}></div>
-                    </div>
-                  </div>
-                </div>
-
-                <h3 className="text-[10px] font-medium tracking-[0.2em] mb-6 uppercase border-t pt-4" style={{ color: colors.textMuted, borderColor: colors.border }}>ABOUT YOU<br/>核心特質</h3>
-                <p className="text-sm leading-loose text-justify mb-6" style={{ color: colors.textMain }}>{finalProfile.aboutYou}</p>
+                <h3 className="text-[10px] font-medium tracking-[0.2em] mb-4 uppercase border-t pt-4" style={{color:colors.textMuted,borderColor:colors.border}}>你的雙魅力解讀</h3>
+                <p className="text-xs tracking-wider mb-2" style={{color:colors.textMuted}}>{finalProfile.closeness==='tie'?'兩組並列':`兩組相差 ${finalProfile.gap} 分`}</p>
+                <p className="text-sm leading-loose mb-4">{finalProfile.aboutYou}</p>
+                {finalProfile.tieNote && <p className="text-xs leading-relaxed mb-4" style={{color:colors.textMuted}}>{finalProfile.tieNote}</p>}
+                <details className="border-t pt-4 mb-5" style={{borderColor:colors.border}}>
+                  <summary className="cursor-pointer text-sm font-medium">查看七種魅力分數</summary>
+                  <ol className="mt-3 space-y-2">
+                    {finalProfile.ranking.map(charm=>(
+                      <li key={charm.id} className="text-sm flex justify-between gap-3">
+                        <span>第 {charm.rank} 名 ・ {charm.name}</span>
+                        <span className="tabular-nums">{charm.score} 分</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="text-xs leading-relaxed mt-4" style={{color:colors.textMuted}}>取 17 題核心魅力的作答比重，與七組預設風格比對，越接近分數越高。這是各組個別的相符分數，不是百分比，不需要加總成 100。飾品偏好只用來調整搭配建議。</p>
+                  <p className="text-xs mt-3" style={{color:colors.textMuted}}>核心題作答比重（四捨五入）：力量 {pP}%、溫度 {pW}%、自由 {pF}%</p>
+                  <p className="text-xs leading-relaxed mt-3" style={{color:colors.textMuted}}>結果是這次作答的穿搭線索，不是人格定論。</p>
+                </details>
                 <div className="flex flex-wrap gap-2">
                   {finalProfile.tags.map((tag, idx) => (
                     <span key={idx} className="text-xs px-3 py-1 border rounded-full tracking-widest" style={{ borderColor: colors.border, color: colors.accent }}>{tag}</span>
