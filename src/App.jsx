@@ -24,10 +24,10 @@ const scoringMap = {
   13: { A: 'Freedom', B: 'Warmth', C: 'Power' },
   14: { A: 'Power', B: 'Freedom', C: 'Warmth' },
   15: { A: 'Power', B: 'Freedom', C: 'Warmth' },
-  16: { A: 'Warmth', B: 'Power', C: 'Freedom' },
+  16: { A: 'Warmth', B: 'Freedom', C: 'Power' },
   17: { A: 'Power', B: 'Warmth', C: 'Freedom' },
   18: { A: 'Power', B: 'Warmth', C: 'Freedom' },
-  19: { A: 'Power', B: 'Freedom', C: 'Warmth' }
+  19: { A: 'Freedom', B: 'Power', C: 'Warmth' }
 };
 
 const IMAGE_BASE = `${import.meta.env.BASE_URL}images/`;
