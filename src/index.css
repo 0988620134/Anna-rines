@@ -20,3 +20,66 @@ input,
 textarea {
   font: inherit;
 }
+
+/* Quiet gold accents shared with the W.RINES editorial pages. */
+#root > div {
+  background-image: radial-gradient(ellipse at 50% 0%, #fdfaf3 0%, transparent 56rem),
+    linear-gradient(150deg, transparent 60%, #e9e0d5 100%);
+}
+#root > div > .border, #root .rounded-2xl.border {
+  border-radius: 1rem;
+  border-color: #ded3c5 !important;
+  box-shadow: 0 1rem 3rem -2rem #503a2890, 0 0 0 .25rem #ffffff55;
+}
+#root h1 {
+  font-family: Georgia, "Noto Serif TC", "Songti TC", serif;
+  color: #372c24 !important;
+  overflow-wrap: anywhere;
+}
+#root h1::before, #root:has(#question) > div > div > div:first-child h1::before {
+  content: "";
+  display: block;
+  width: 3.25rem;
+  height: 1.125rem;
+  margin: 0 auto .9rem;
+  background:
+    linear-gradient(#927452,#927452) left center/1.125rem 1px,
+    linear-gradient(#927452,#927452) right center/1.125rem 1px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1C8.8 5.2 10.8 7.2 15 8C10.8 8.8 8.8 10.8 8 15C7.2 10.8 5.2 8.8 1 8C5.2 7.2 7.2 5.2 8 1Z' fill='none' stroke='%23927452'/%3E%3C/svg%3E") center/1rem;
+  background-repeat: no-repeat;
+}
+#root p.text-sm, #root #question, #root fieldset label { font-size: 1rem; }
+#root [class~="text-[10px]"], #root [class~="text-[9px]"] {
+  font-size: .8125rem;
+  letter-spacing: .14em;
+}
+#root button, #root fieldset label, #root details, #root a.block, #root input[type="text"] {
+  border-radius: .625rem;
+}
+#root button:not(:disabled), #root fieldset label, #root a.block {
+  transition: box-shadow .18s ease, background-color .18s ease;
+}
+@media (hover: hover) {
+  #root button:not(:disabled):hover, #root fieldset label:hover, #root a.block:hover {
+    box-shadow: 0 .2rem .7rem #48352225;
+  }
+}
+#root fieldset label:has(input:checked) { background-color: #eee4d9 !important; }
+#root :is(button, a, summary, input, textarea):focus-visible {
+  outline: 2px solid #735435;
+  outline-offset: 3px;
+}
+#root details[open] summary { margin-bottom: .75rem; }
+#root details ol li { padding: .45rem .6rem; border-radius: .3rem; }
+#root details ol li:nth-child(odd) { background: #eee5d970; }
+#root :is(h2, h3, h4, p, li, label, summary, a) { overflow-wrap: anywhere; }
+#root .text-justify { text-align: start; }
+@media (max-width: 40rem) {
+  #root .mb-16 { margin-bottom: 2.4rem; }
+  #root .mb-12 { margin-bottom: 1.9rem; }
+  #root .gap-12 { gap: 1.75rem; }
+  #root h1::before { margin-bottom: .7rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root *, #root *::before { transition: none !important; }
+}
